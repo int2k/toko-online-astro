@@ -41,7 +41,17 @@ grant execute on function public.is_admin() to authenticated;
 
 -- 3. Products. Policy SELECT publik dari step-01 sengaja tidak diubah.
 --    Tambah/ubah/hapus hanya untuk user terautentikasi yang lolos public.is_admin().
-grant insert, update, delete on public.products to authenticated;
+-- Admin yang login memakai role authenticated, bukan anon. Grant & policy baca
+-- dari step-01 hanya untuk anon, jadi authenticated perlu SELECT sendiri;
+-- tanpa ini muncul "permission denied for table products".
+grant select, insert, update, delete on public.products to authenticated;
+
+drop policy if exists "Produk bisa dibaca user login" on public.products;
+create policy "Produk bisa dibaca user login"
+on public.products
+for select
+to authenticated
+using (true);
 
 drop policy if exists "Admin menambah produk" on public.products;
 create policy "Admin menambah produk"
@@ -67,6 +77,17 @@ using ((select public.is_admin()));
 
 -- 4. Storage bucket products. Policy SELECT publik dari step-01 tetap dipakai;
 --    yang dibatasi hanya unggah, ganti, dan hapus objek.
+-- remove() di Storage butuh izin baca objek juga.
+drop policy if exists "Admin melihat gambar produk" on storage.objects;
+create policy "Admin melihat gambar produk"
+on storage.objects
+for select
+to authenticated
+using (
+	bucket_id = 'products'
+	and (select public.is_admin())
+);
+
 drop policy if exists "Admin mengunggah gambar produk" on storage.objects;
 create policy "Admin mengunggah gambar produk"
 on storage.objects
