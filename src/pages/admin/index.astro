@@ -162,6 +162,16 @@ import '../../styles/global.css';
 				preview.hidden = false;
 			}
 
+			// Pratinjau file yang baru dipilih, sebelum diunggah.
+			fileInput.addEventListener('change', () => {
+				const file = fileInput.files?.[0];
+				if (!file) return perbaruiPreview();
+				if (previewImg.src.startsWith('blob:')) URL.revokeObjectURL(previewImg.src);
+				previewImg.src = URL.createObjectURL(file);
+				previewPath.textContent = `${file.name} (belum diunggah)`;
+				preview.hidden = false;
+			});
+
 			function resetForm(): void {
 				form.reset();
 				diedit = null;
@@ -191,14 +201,18 @@ import '../../styles/global.css';
 				const li = buat('li', 'produk-item');
 				const info = buat('div', 'produk-info');
 
+				if (product.image_url) {
+					const thumb = buat('img', 'produk-thumb');
+					thumb.src = urlGambar(product.image_url);
+					thumb.alt = product.name;
+					thumb.loading = 'lazy';
+					info.append(thumb);
+				}
 				info.append(buat('h3', 'produk-nama', product.name));
 				info.append(buat('p', 'produk-slug', product.slug));
 				info.append(buat('p', 'produk-harga', formatRupiah(product.price)));
 				if (product.description) {
 					info.append(buat('p', 'produk-deskripsi', product.description));
-				}
-				if (product.image_url) {
-					info.append(buat('p', 'produk-gambar', product.image_url));
 				}
 				li.append(info);
 
@@ -647,9 +661,18 @@ import '../../styles/global.css';
 				font-size: 1rem;
 			}
 
+			.produk-thumb {
+				display: block;
+				width: 4.5rem;
+				height: 4.5rem;
+				margin-bottom: 0.5rem;
+				object-fit: cover;
+				border-radius: 0.5rem;
+				background: #efede7;
+			}
+
 			.produk-slug,
-			.produk-deskripsi,
-			.produk-gambar {
+			.produk-deskripsi {
 				margin: 0.3rem 0 0;
 				color: #6b6862;
 				font-size: 0.85rem;
