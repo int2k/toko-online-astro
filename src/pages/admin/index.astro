@@ -1,0 +1,687 @@
+---
+import '../../styles/global.css';
+---
+
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="robots" content="noindex" />
+		<title>Kelola Produk | Toko Online Gratis</title>
+	</head>
+	<body>
+		<header class="admin-header">
+			<div class="container admin-header-inner">
+				<a class="admin-brand" href="/">✦ Toko Online Gratis</a>
+				<div class="admin-right">
+					<span class="admin-email" data-email></span>
+					<span class="admin-label">Admin</span>
+					<button class="tombol-keluar" type="button" data-keluar>Keluar</button>
+				</div>
+			</div>
+		</header>
+
+		<main class="container">
+			<h1>Kelola Produk</h1>
+			<p class="penting">
+				Data tersimpan langsung di Supabase, tetapi katalog toko dibangun saat build. Produk
+				baru atau perubahan tampil di toko setelah build ulang lewat <code>npm run deploy</code>.
+			</p>
+
+			<div class="pesan" data-pesan role="status" hidden></div>
+
+			<section class="editor">
+				<h2 data-judul-form>Tambah produk</h2>
+
+				<form data-form-produk>
+					<div class="field">
+						<label for="slug">Slug</label>
+						<input
+							id="slug"
+							name="slug"
+							type="text"
+							placeholder="kaos-katun"
+							required
+						/>
+					</div>
+
+					<div class="field">
+						<label for="name">Nama produk</label>
+						<input
+							id="name"
+							name="name"
+							type="text"
+							placeholder="Kaos Katun"
+							required
+						/>
+					</div>
+
+					<div class="field">
+						<label for="price">Harga (Rp)</label>
+						<input id="price" name="price" type="number" min="0" step="1" required />
+					</div>
+
+					<div class="field">
+						<label for="description">Deskripsi</label>
+						<textarea
+							id="description"
+							name="description"
+							rows="3"
+							placeholder="Deskripsi singkat produk"></textarea>
+					</div>
+
+					<div class="field">
+						<label for="image">Gambar produk</label>
+						<input id="image" name="image" type="file" accept="image/*" />
+						<span class="bantuan">
+							Gambar diunggah ke bucket Storage, lalu path-nya disimpan di kolom image_url.
+						</span>
+					</div>
+
+					<div class="preview" data-preview hidden>
+						<img data-preview-img alt="Gambar produk saat ini" />
+						<span data-preview-path></span>
+					</div>
+
+					<div class="form-aksi">
+						<button class="tombol-utama" type="submit" data-simpan>Tambah produk</button>
+						<button class="tombol-sekunder" type="button" data-batal hidden>Batal ubah</button>
+					</div>
+				</form>
+			</section>
+
+			<section class="daftar">
+				<h2>Daftar produk</h2>
+				<div data-daftar-produk aria-live="polite"><p>Memuat produk…</p></div>
+			</section>
+		</main>
+
+		<script>
+			import { formatRupiah } from '../../lib/format';
+			import type { Product } from '../../lib/products';
+			import { supabaseBrowser } from '../../lib/supabase-browser';
+
+			const bucket = import.meta.env.PUBLIC_SUPABASE_STORAGE_BUCKET || 'products';
+
+			const emailEl = document.querySelector<HTMLElement>('[data-email]')!;
+			const pesan = document.querySelector<HTMLElement>('[data-pesan]')!;
+			const daftar = document.querySelector<HTMLElement>('[data-daftar-produk]')!;
+			const form = document.querySelector<HTMLFormElement>('[data-form-produk]')!;
+			const judulForm = document.querySelector<HTMLElement>('[data-judul-form]')!;
+			const tombolSimpan = document.querySelector<HTMLButtonElement>('[data-simpan]')!;
+			const tombolBatal = document.querySelector<HTMLButtonElement>('[data-batal]')!;
+			const fileInput = form.querySelector<HTMLInputElement>('[name="image"]')!;
+			const preview = document.querySelector<HTMLElement>('[data-preview]')!;
+			const previewImg = document.querySelector<HTMLImageElement>('[data-preview-img]')!;
+			const previewPath = document.querySelector<HTMLElement>('[data-preview-path]')!;
+
+			let diedit: number | null = null;
+			let gambarLama: string | null = null;
+
+			function field(nama: string): HTMLInputElement | HTMLTextAreaElement {
+				return form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${nama}"]`)!;
+			}
+
+			function buat<T extends keyof HTMLElementTagNameMap>(
+				tag: T,
+				kelas?: string,
+				teks?: string,
+			): HTMLElementTagNameMap[T] {
+				const el = document.createElement(tag);
+				if (kelas) el.className = kelas;
+				if (teks !== undefined) el.textContent = teks;
+				return el;
+			}
+
+			// Pesan Supabase ditampilkan apa adanya, tanpa diterjemahkan.
+			function tampilPesan(teks: string, sukses = false): void {
+				pesan.textContent = teks;
+				pesan.className = sukses ? 'pesan sukses' : 'pesan error';
+				pesan.setAttribute('role', sukses ? 'status' : 'alert');
+				pesan.hidden = false;
+			}
+
+			function urlGambar(imageUrl: string): string {
+				if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+				return supabaseBrowser.storage.from(bucket).getPublicUrl(imageUrl).data.publicUrl;
+			}
+
+			function perbaruiPreview(): void {
+				if (!gambarLama) {
+					previewImg.removeAttribute('src');
+					previewPath.textContent = '';
+					preview.hidden = true;
+					return;
+				}
+				previewImg.src = urlGambar(gambarLama);
+				previewPath.textContent = gambarLama;
+				preview.hidden = false;
+			}
+
+			function resetForm(): void {
+				form.reset();
+				diedit = null;
+				gambarLama = null;
+				judulForm.textContent = 'Tambah produk';
+				tombolSimpan.textContent = 'Tambah produk';
+				tombolBatal.hidden = true;
+				perbaruiPreview();
+			}
+
+			function isiForm(product: Product): void {
+				field('slug').value = product.slug;
+				field('name').value = product.name;
+				field('price').value = String(product.price);
+				field('description').value = product.description ?? '';
+				fileInput.value = '';
+				diedit = product.id;
+				gambarLama = product.image_url;
+				judulForm.textContent = `Ubah: ${product.name}`;
+				tombolSimpan.textContent = 'Simpan perubahan';
+				tombolBatal.hidden = false;
+				perbaruiPreview();
+				form.scrollIntoView({ block: 'start' });
+			}
+
+			function barisProduk(product: Product): HTMLLIElement {
+				const li = buat('li', 'produk-item');
+				const info = buat('div', 'produk-info');
+
+				info.append(buat('h3', 'produk-nama', product.name));
+				info.append(buat('p', 'produk-slug', product.slug));
+				info.append(buat('p', 'produk-harga', formatRupiah(product.price)));
+				if (product.description) {
+					info.append(buat('p', 'produk-deskripsi', product.description));
+				}
+				if (product.image_url) {
+					info.append(buat('p', 'produk-gambar', product.image_url));
+				}
+				li.append(info);
+
+				const aksi = buat('div', 'produk-aksi');
+				const ubah = buat('button', 'tombol-sekunder', 'Ubah');
+				ubah.type = 'button';
+				ubah.addEventListener('click', () => isiForm(product));
+
+				const hapus = buat('button', 'tombol-bahaya', 'Hapus');
+				hapus.type = 'button';
+				hapus.addEventListener('click', () => hapusProduk(product));
+
+				aksi.append(ubah, hapus);
+				li.append(aksi);
+				return li;
+			}
+
+			function tampilkanProduk(products: Product[]): void {
+				daftar.replaceChildren();
+				if (products.length === 0) {
+					daftar.append(buat('p', 'daftar-kosong', 'Belum ada produk. Tambahkan lewat form di atas.'));
+					return;
+				}
+				const daftarUl = buat('ul', 'daftar-produk');
+				for (const product of products) daftarUl.append(barisProduk(product));
+				daftar.append(daftarUl);
+			}
+
+			async function muatProduk(): Promise<void> {
+				const { data, error } = await supabaseBrowser
+					.from('products')
+					.select('id, slug, name, price, description, image_url')
+					.order('id', { ascending: true });
+
+				if (error) {
+					tampilPesan(error.message);
+					daftar.replaceChildren();
+					return;
+				}
+				tampilkanProduk((data ?? []) as Product[]);
+			}
+
+			async function hapusProduk(product: Product): Promise<void> {
+				if (!window.confirm(`Hapus produk "${product.name}"?`)) return;
+				pesan.hidden = true;
+
+				const { error } = await supabaseBrowser
+					.from('products')
+					.delete()
+					.eq('id', product.id);
+				if (error) {
+					tampilPesan(error.message);
+					return;
+				}
+
+				if (product.image_url && !/^https?:\/\//i.test(product.image_url)) {
+					const { error: hapusError } = await supabaseBrowser.storage
+						.from(bucket)
+						.remove([product.image_url]);
+					if (hapusError) {
+						tampilPesan(hapusError.message);
+						await muatProduk();
+						return;
+					}
+				}
+
+				if (diedit === product.id) resetForm();
+				tampilPesan('Produk dihapus.', true);
+				await muatProduk();
+			}
+
+			form.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				pesan.hidden = true;
+
+				const slug = field('slug').value.trim();
+				const name = field('name').value.trim();
+				const price = Number(field('price').value);
+				if (!slug || !name) {
+					tampilPesan('Slug dan nama wajib diisi.');
+					return;
+				}
+				if (!Number.isFinite(price) || price < 0) {
+					tampilPesan('Harga harus berupa angka tidak negatif.');
+					return;
+				}
+
+				tombolSimpan.disabled = true;
+				try {
+					const file = fileInput.files?.[0];
+					let imageUrl = gambarLama;
+					let gambarDiganti = false;
+
+					if (file) {
+						const namaAman = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+						const path = `${slug}-${Date.now()}-${namaAman}`;
+						const { data: unggahan, error: unggahError } = await supabaseBrowser.storage
+							.from(bucket)
+							.upload(path, file, { upsert: false });
+						if (unggahError) {
+							tampilPesan(unggahError.message);
+							return;
+						}
+						imageUrl = unggahan?.path ?? path;
+						gambarDiganti = true;
+					}
+
+					const nilai = {
+						slug,
+						name,
+						price,
+						description: field('description').value.trim() || null,
+						image_url: imageUrl,
+					};
+
+					const { error } = diedit
+						? await supabaseBrowser.from('products').update(nilai).eq('id', diedit)
+						: await supabaseBrowser.from('products').insert(nilai);
+					if (error) {
+						tampilPesan(error.message);
+						return;
+					}
+
+					// Gambar lama baru dihapus setelah data produk berhasil disimpan.
+					let pesanHapusGambar: string | null = null;
+					if (
+						gambarDiganti &&
+						gambarLama &&
+						gambarLama !== imageUrl &&
+						!/^https?:\/\//i.test(gambarLama)
+					) {
+						const { error: hapusGambarError } = await supabaseBrowser.storage
+							.from(bucket)
+							.remove([gambarLama]);
+						if (hapusGambarError) pesanHapusGambar = hapusGambarError.message;
+					}
+
+					if (pesanHapusGambar) {
+						tampilPesan(pesanHapusGambar);
+					} else {
+						tampilPesan(diedit ? 'Produk diperbarui.' : 'Produk ditambahkan.', true);
+					}
+					resetForm();
+					await muatProduk();
+				} finally {
+					tombolSimpan.disabled = false;
+				}
+			});
+
+			tombolBatal.addEventListener('click', resetForm);
+
+			document.querySelector<HTMLButtonElement>('[data-keluar]')!.addEventListener(
+				'click',
+				async () => {
+					const { error } = await supabaseBrowser.auth.signOut();
+					if (error) {
+						tampilPesan(error.message);
+						return;
+					}
+					location.replace('/admin/login');
+				},
+			);
+
+			async function init(): Promise<void> {
+				const { data, error } = await supabaseBrowser.auth.getSession();
+				if (error) {
+					tampilPesan(error.message);
+					return;
+				}
+				if (!data.session) {
+					location.replace('/admin/login');
+					return;
+				}
+				emailEl.textContent = data.session.user.email ?? '';
+				supabaseBrowser.auth.onAuthStateChange((event) => {
+					if (event === 'SIGNED_OUT') location.replace('/admin/login');
+				});
+				await muatProduk();
+			}
+
+			void init();
+		</script>
+
+		<style>
+			.admin-header {
+				background: #fff;
+				border-bottom: 1px solid #e7e4dd;
+			}
+
+			.admin-header-inner {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.75rem;
+				padding-block: 1rem;
+			}
+
+			.admin-brand {
+				color: inherit;
+				font-weight: 700;
+				text-decoration: none;
+			}
+
+			.admin-right {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.75rem;
+			}
+
+			.admin-email {
+				color: #6b6862;
+				font-size: 0.875rem;
+			}
+
+			.admin-label {
+				padding: 0.25rem 0.6rem;
+				border-radius: 999px;
+				background: #f0f7f2;
+				color: #166534;
+				font-size: 0.8rem;
+				font-weight: 700;
+			}
+
+			.tombol-keluar {
+				padding: 0.4rem 0.8rem;
+				border: 1px solid #d9d5cc;
+				border-radius: 0.5rem;
+				background: #fff;
+				color: #1c1b19;
+				font: inherit;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			.tombol-keluar:hover {
+				border-color: #991b1b;
+				color: #991b1b;
+			}
+
+			.tombol-keluar:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 2px;
+			}
+
+			h1 {
+				margin: 2rem 0 0;
+				font-size: clamp(1.75rem, 4vw, 2.25rem);
+				line-height: 1.2;
+				letter-spacing: -0.02em;
+			}
+
+			.penting {
+				padding: 0.9rem 1rem;
+				margin: 1rem 0 1.5rem;
+				border: 1px solid #f2dcb3;
+				border-radius: 0.75rem;
+				background: #fff7e6;
+				color: #7a5310;
+				font-size: 0.9rem;
+			}
+
+			.pesan {
+				padding: 0.8rem 1rem;
+				margin: 0 0 1.5rem;
+				border-radius: 0.5rem;
+				font-size: 0.9rem;
+				overflow-wrap: anywhere;
+			}
+
+			.pesan.error {
+				border: 1px solid #f2c7c7;
+				background: #fff1f1;
+				color: #991b1b;
+			}
+
+			.pesan.sukses {
+				border: 1px solid #b7dfc4;
+				background: #f0f7f2;
+				color: #166534;
+			}
+
+			.editor,
+			.daftar {
+				padding: 1.5rem;
+				margin-bottom: 1.5rem;
+				background: #fff;
+				border: 1px solid #e7e4dd;
+				border-radius: 1rem;
+			}
+
+			h2 {
+				margin: 0 0 1.25rem;
+				font-size: 1.15rem;
+			}
+
+			.field {
+				display: grid;
+				gap: 0.4rem;
+				margin-bottom: 1rem;
+			}
+
+			.field label {
+				font-weight: 600;
+			}
+
+			.field input,
+			.field textarea {
+				width: 100%;
+				padding: 0.7rem 0.85rem;
+				border: 1px solid #d9d5cc;
+				border-radius: 0.5rem;
+				background: #fff;
+				color: #1c1b19;
+				font: inherit;
+				resize: vertical;
+			}
+
+			.field input:focus-visible,
+			.field textarea:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 1px;
+				border-color: #166534;
+			}
+
+			.bantuan {
+				color: #6b6862;
+				font-size: 0.85rem;
+			}
+
+			.preview {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.75rem;
+				padding: 0.75rem;
+				margin-bottom: 1rem;
+				border: 1px dashed #d9d5cc;
+				border-radius: 0.5rem;
+			}
+
+			.preview[hidden] {
+				display: none;
+			}
+
+			.preview img {
+				width: 5rem;
+				height: 5rem;
+				object-fit: cover;
+				border-radius: 0.5rem;
+				background: #efede7;
+			}
+
+			.preview span {
+				color: #6b6862;
+				font-size: 0.85rem;
+				overflow-wrap: anywhere;
+			}
+
+			.form-aksi {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.75rem;
+				margin-top: 1.25rem;
+			}
+
+			.tombol-utama,
+			.tombol-sekunder,
+			.tombol-bahaya {
+				padding: 0.7rem 1.1rem;
+				border-radius: 0.5rem;
+				font: inherit;
+				font-weight: 700;
+				cursor: pointer;
+			}
+
+			.tombol-utama {
+				border: 1px solid #166534;
+				background: #166534;
+				color: #fff;
+			}
+
+			.tombol-utama:hover:not(:disabled) {
+				background: #14532d;
+			}
+
+			.tombol-sekunder {
+				border: 1px solid #d9d5cc;
+				background: #fff;
+				color: #1c1b19;
+			}
+
+			.tombol-sekunder:hover {
+				border-color: #166534;
+				color: #166534;
+			}
+
+			.tombol-bahaya {
+				border: 1px solid #f2c7c7;
+				background: #fff;
+				color: #991b1b;
+			}
+
+			.tombol-bahaya:hover {
+				border-color: #991b1b;
+			}
+
+			.tombol-utama:focus-visible,
+			.tombol-sekunder:focus-visible,
+			.tombol-bahaya:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 2px;
+			}
+
+			.tombol-utama:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+			}
+
+			.daftar-produk {
+				display: grid;
+				gap: 1rem;
+				padding: 0;
+				margin: 0;
+				list-style: none;
+			}
+
+			.produk-item {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				gap: 1rem;
+				align-items: start;
+				padding: 1rem;
+				border: 1px solid #e7e4dd;
+				border-radius: 0.75rem;
+			}
+
+			.produk-info {
+				min-width: 0;
+			}
+
+			.produk-nama {
+				margin: 0;
+				font-size: 1rem;
+			}
+
+			.produk-slug,
+			.produk-deskripsi,
+			.produk-gambar {
+				margin: 0.3rem 0 0;
+				color: #6b6862;
+				font-size: 0.85rem;
+				overflow-wrap: anywhere;
+			}
+
+			.produk-harga {
+				margin: 0.3rem 0 0;
+				color: #166534;
+				font-weight: 700;
+			}
+
+			.produk-aksi {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.5rem;
+			}
+
+			.produk-aksi button {
+				padding: 0.45rem 0.75rem;
+				font-size: 0.85rem;
+			}
+
+			.daftar-kosong {
+				margin: 0;
+				color: #6b6862;
+			}
+
+			@media (max-width: 40rem) {
+				.produk-item {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+		</style>
+	</body>
+</html>
