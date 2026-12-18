@@ -382,7 +382,8 @@ import '../../styles/global.css';
 			void init();
 		</script>
 
-		<style>
+		<!-- is:global: baris daftar produk dibuat lewat JavaScript, jadi tidak kena style scoped Astro. -->
+		<style is:global>
 			.admin-header {
 				background: #fff;
 				border-bottom: 1px solid #e7e4dd;
