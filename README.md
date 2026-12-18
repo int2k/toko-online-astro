@@ -14,7 +14,7 @@ Setiap langkah tutorial punya branch sendiri. Kamu bisa langsung melompat ke lan
 | `step-03-keranjang` | Keranjang belanja | ✅ |
 | `step-04-checkout-wa` | Checkout lewat WhatsApp | ✅ |
 | `step-05-admin` | Halaman admin untuk kelola produk | ✅ |
-| `step-06-anti-pause` | Menjaga proyek Supabase gratis agar tidak di-pause | rencana |
+| `step-06-anti-pause` | Menjaga proyek Supabase gratis agar tidak di-pause | ✅ |
 | `step-07-midtrans` | Pembayaran dengan Midtrans | rencana |
 
 `main` selalu berisi hasil akhir langkah terbaru.
@@ -83,6 +83,38 @@ Perubahan produk langsung tersimpan ke Supabase, tetapi **katalog toko dibangun 
 
 Halaman admin memakai `noindex` dan tidak ditautkan dari header toko.
 
+## Anti-pause Supabase (step-06)
+
+Proyek Supabase pada paket gratis dapat di-pause otomatis bila tidak ada aktivitas selama beberapa hari. Karena situs ini statis, kunjungan pengunjung tidak menyentuh Supabase — yang memanggil Supabase hanya proses build. Akibatnya database bisa ter-pause meski toko masih dikunjungi.
+
+Solusinya: Cloudflare Cron Trigger memanggil endpoint REST Supabase sekali sehari lewat Worker yang sama (`worker/index.ts`). Worker ini juga meneruskan request ke aset statis (`env.ASSETS.fetch`) sehingga perilaku situs tidak berubah.
+
+1. Isi nilai Supabase untuk Worker di `wrangler.jsonc` bagian `vars`:
+   - `SUPABASE_URL`: URL project (mis. `https://xxxx.supabase.co`)
+   - `SUPABASE_KEY`: **publishable key** (aman ditaruh di config karena memang boleh di-expose), bukan `service_role`/secret key.
+   Alternatif untuk nilai yang ingin dirahasiakan: `npx wrangler secret put NAMA_VAR` (lalu hapus dari `vars`).
+
+2. Deploy seperti biasa: `npm run deploy`. Cron aktif setelah Worker ter-deploy.
+
+3. Uji lokal (tanpa cron sungguhan, pakai mock/local Supabase):
+
+   ```bash
+   npx wrangler dev --test-scheduled --port 8787 --var SUPABASE_URL:http://127.0.0.1:54399 --var SUPABASE_KEY:dummy
+   ```
+
+   Di terminal lain, picu cron dan cek situs:
+
+   ```bash
+   curl "http://localhost:8787/__scheduled?cron=0+3+*+*+*"
+   curl -I http://localhost:8787/
+   ```
+
+   Log `Ping Supabase OK: ...` menandakan ping berhasil. Status bukan 2xx akan melempar error agar terlihat gagal.
+
+4. Cek di dasbor Cloudflare: Workers & Pages → pilih Worker → **Settings** → **Triggers** (lihat jadwal Cron) dan tab **Logs** / observability untuk hasil eksekusi cron.
+
+Catatan: batas waktu pause pada free tier dapat berubah. Selalu cek ketentuan terbaru di halaman resmi Supabase (pricing/docs).
+
 ## Versi alat (step-00-start, 21 November 2026)
 
 - Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
@@ -91,6 +123,14 @@ Halaman admin memakai `noindex` dan tidak ditautkan dari header toko.
 - Wrangler 4.166.0
 
 ## Versi alat (step-05-admin, 18 Desember 2026)
+
+- Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
+- npm 11.19.0
+- Astro 7.4.13
+- Wrangler 4.166.0
+- @supabase/supabase-js 2.119.2
+
+## Versi alat (step-06-anti-pause, 18 Desember 2026)
 
 - Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
 - npm 11.19.0
