@@ -125,3 +125,8 @@ using (
 -- 5. Contoh mendaftarkan admin. Buat akun dulu di
 --    Authentication → Users → Add user, lalu ganti email di bawah ini.
 -- insert into public.admins (user_id) select id from auth.users where email = 'email-kamu@contoh.com';
+
+-- 6. Cek: akun mana yang sudah admin? Kalau kolom admin = false untuk email yang
+--    dipakai login, tambah/ubah/hapus produk akan ditolak RLS.
+-- select u.email, a.user_id is not null as admin
+-- from auth.users u left join public.admins a on a.user_id = u.id;
