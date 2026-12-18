@@ -119,6 +119,9 @@ import '../../styles/global.css';
 			const previewImg = document.querySelector<HTMLImageElement>('[data-preview-img]')!;
 			const previewPath = document.querySelector<HTMLElement>('[data-preview-path]')!;
 
+			const BUKAN_ADMIN =
+				'Tidak ada produk yang berubah. Pastikan akun ini terdaftar di tabel public.admins (lihat supabase/step-05-admin.sql).';
+
 			let diedit: number | null = null;
 			let gambarLama: string | null = null;
 
@@ -259,12 +262,17 @@ import '../../styles/global.css';
 				if (!window.confirm(`Hapus produk "${product.name}"?`)) return;
 				pesan.hidden = true;
 
-				const { error } = await supabaseBrowser
+				const { data, error } = await supabaseBrowser
 					.from('products')
 					.delete()
-					.eq('id', product.id);
+					.eq('id', product.id)
+					.select('id');
 				if (error) {
 					tampilPesan(error.message);
+					return;
+				}
+				if (!data?.length) {
+					tampilPesan(BUKAN_ADMIN);
 					return;
 				}
 
@@ -328,11 +336,16 @@ import '../../styles/global.css';
 						image_url: imageUrl,
 					};
 
-					const { error } = diedit
-						? await supabaseBrowser.from('products').update(nilai).eq('id', diedit)
-						: await supabaseBrowser.from('products').insert(nilai);
+					const { data, error } = diedit
+						? await supabaseBrowser.from('products').update(nilai).eq('id', diedit).select('id')
+						: await supabaseBrowser.from('products').insert(nilai).select('id');
 					if (error) {
 						tampilPesan(error.message);
+						return;
+					}
+					// RLS tidak memberi error untuk UPDATE yang ditolak: hasilnya 0 baris.
+					if (!data?.length) {
+						tampilPesan(BUKAN_ADMIN);
 						return;
 					}
 
