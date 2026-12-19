@@ -1,5 +1,10 @@
 ---
 import '../../styles/global.css';
+import { ADMIN_PATH } from '../../lib/admin-path';
+
+export function getStaticPaths() {
+	return [{ params: { admin: ADMIN_PATH } }];
+}
 ---
 
 <!doctype html>
@@ -61,6 +66,7 @@ import '../../styles/global.css';
 
 		<script>
 			import { supabaseBrowser } from '../../lib/supabase-browser';
+			import { ADMIN_PATH } from '../../lib/admin-path';
 
 			const form = document.querySelector<HTMLFormElement>('[data-login-form]')!;
 			const pesan = document.querySelector<HTMLElement>('[data-pesan]')!;
@@ -87,12 +93,12 @@ import '../../styles/global.css';
 					tampilPesan(error.message);
 					return;
 				}
-				location.replace('/admin/');
+				location.replace(`/${ADMIN_PATH}/`);
 			});
 
 			// Sudah login? Lewati form.
 			supabaseBrowser.auth.getSession().then(({ data }) => {
-				if (data.session) location.replace('/admin/');
+				if (data.session) location.replace(`/${ADMIN_PATH}/`);
 			});
 		</script>
 
