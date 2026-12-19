@@ -34,7 +34,7 @@ import '../../styles/global.css';
 
 			<div class="pesan" data-pesan role="status" hidden></div>
 
-			<section class="editor">
+			<section class="editor" data-khusus-admin hidden>
 				<h2 data-judul-form>Tambah produk</h2>
 
 				<form data-form-produk>
@@ -94,7 +94,7 @@ import '../../styles/global.css';
 				</form>
 			</section>
 
-			<section class="daftar">
+			<section class="daftar" data-khusus-admin hidden>
 				<h2>Daftar produk</h2>
 				<div data-daftar-produk aria-live="polite"><p>Memuat produk…</p></div>
 			</section>
@@ -403,6 +403,22 @@ import '../../styles/global.css';
 				supabaseBrowser.auth.onAuthStateChange((event) => {
 					if (event === 'SIGNED_OUT') location.replace('/admin/login');
 				});
+
+				// Hanya untuk tampilan: keamanan sebenarnya tetap di RLS, karena HTML halaman ini publik.
+				const { data: admin, error: adminError } = await supabaseBrowser.rpc('is_admin');
+				if (adminError) {
+					tampilPesan(adminError.message);
+					return;
+				}
+				if (!admin) {
+					tampilPesan(
+						'Akun ini bukan admin. Minta pemilik toko mendaftarkan akunmu di tabel public.admins, lalu masuk lagi.',
+					);
+					return;
+				}
+				document
+					.querySelectorAll<HTMLElement>('[data-khusus-admin]')
+					.forEach((el) => (el.hidden = false));
 				await muatProduk();
 			}
 
