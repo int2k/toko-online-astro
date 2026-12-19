@@ -1,0 +1,219 @@
+---
+import '../../styles/global.css';
+import { ADMIN_PATH } from '../../lib/admin-path';
+
+export function getStaticPaths() {
+	return [{ params: { admin: ADMIN_PATH } }];
+}
+---
+
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="robots" content="noindex" />
+		<title>Masuk Admin | Toko Online Gratis</title>
+	</head>
+	<body>
+		<header class="admin-header">
+			<div class="container admin-header-inner">
+				<a class="admin-brand" href="/">✦ Toko Online Gratis</a>
+				<span class="admin-label">Admin</span>
+			</div>
+		</header>
+
+		<main class="container">
+			<section class="login-card">
+				<h1>Masuk Admin</h1>
+				<p class="pengantar">
+					Halaman ini untuk mengelola produk. Akun admin dibuat dari Supabase Dashboard →
+					Authentication → Users → Add user. Tidak ada pendaftaran publik di sini.
+				</p>
+
+				<form data-login-form>
+					<div class="field">
+						<label for="email">Email</label>
+						<input
+							id="email"
+							name="email"
+							type="email"
+							autocomplete="username"
+							placeholder="email-kamu@contoh.com"
+							required
+						/>
+					</div>
+
+					<div class="field">
+						<label for="password">Password</label>
+						<input
+							id="password"
+							name="password"
+							type="password"
+							autocomplete="current-password"
+							required
+						/>
+					</div>
+
+					<p class="pesan" data-pesan role="alert" hidden></p>
+					<button class="tombol-utama" type="submit" data-tombol-masuk>Masuk</button>
+				</form>
+			</section>
+		</main>
+
+		<script>
+			import { supabaseBrowser } from '../../lib/supabase-browser';
+			import { ADMIN_PATH } from '../../lib/admin-path';
+
+			const form = document.querySelector<HTMLFormElement>('[data-login-form]')!;
+			const pesan = document.querySelector<HTMLElement>('[data-pesan]')!;
+			const tombol = document.querySelector<HTMLButtonElement>('[data-tombol-masuk]')!;
+
+			function tampilPesan(teks: string): void {
+				pesan.textContent = teks;
+				pesan.hidden = false;
+			}
+
+			form.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				pesan.hidden = true;
+				tombol.disabled = true;
+
+				const dataForm = new FormData(form);
+				const { error } = await supabaseBrowser.auth.signInWithPassword({
+					email: String(dataForm.get('email') ?? ''),
+					password: String(dataForm.get('password') ?? ''),
+				});
+
+				tombol.disabled = false;
+				if (error) {
+					tampilPesan(error.message);
+					return;
+				}
+				location.replace(`/${ADMIN_PATH}/`);
+			});
+
+			// Sudah login? Lewati form.
+			supabaseBrowser.auth.getSession().then(({ data }) => {
+				if (data.session) location.replace(`/${ADMIN_PATH}/`);
+			});
+		</script>
+
+		<style>
+			.admin-header {
+				background: #fff;
+				border-bottom: 1px solid #e7e4dd;
+			}
+
+			.admin-header-inner {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 1rem;
+				padding-block: 1rem;
+			}
+
+			.admin-brand {
+				color: inherit;
+				font-weight: 700;
+				text-decoration: none;
+			}
+
+			.admin-label {
+				padding: 0.25rem 0.6rem;
+				border-radius: 999px;
+				background: #f0f7f2;
+				color: #166534;
+				font-size: 0.8rem;
+				font-weight: 700;
+			}
+
+			.login-card {
+				max-width: 28rem;
+				padding: 1.75rem;
+				margin-block: 3rem 5rem;
+				background: #fff;
+				border: 1px solid #e7e4dd;
+				border-radius: 1rem;
+			}
+
+			h1 {
+				margin: 0;
+				font-size: 1.75rem;
+				line-height: 1.2;
+				letter-spacing: -0.02em;
+			}
+
+			.pengantar {
+				margin: 0.75rem 0 1.5rem;
+				color: #6b6862;
+				font-size: 0.9rem;
+			}
+
+			.field {
+				display: grid;
+				gap: 0.4rem;
+				margin-bottom: 1rem;
+			}
+
+			.field label {
+				font-weight: 600;
+			}
+
+			.field input {
+				width: 100%;
+				padding: 0.7rem 0.85rem;
+				border: 1px solid #d9d5cc;
+				border-radius: 0.5rem;
+				background: #fff;
+				color: #1c1b19;
+				font: inherit;
+			}
+
+			.field input:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 1px;
+				border-color: #166534;
+			}
+
+			.pesan {
+				padding: 0.7rem 0.85rem;
+				margin: 0 0 1rem;
+				border: 1px solid #f2dcb3;
+				border-radius: 0.5rem;
+				background: #fff7e6;
+				color: #7a5310;
+				font-size: 0.875rem;
+				overflow-wrap: anywhere;
+			}
+
+			.tombol-utama {
+				padding: 0.8rem 1.25rem;
+				border: 1px solid #166534;
+				border-radius: 0.5rem;
+				background: #166534;
+				color: #fff;
+				font: inherit;
+				font-weight: 700;
+				cursor: pointer;
+			}
+
+			.tombol-utama:hover:not(:disabled) {
+				background: #14532d;
+			}
+
+			.tombol-utama:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 2px;
+			}
+
+			.tombol-utama:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+			}
+		</style>
+	</body>
+</html>
