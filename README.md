@@ -66,7 +66,7 @@ Situs akan tersedia di `https://toko-online-astro.<akun-kamu>.workers.dev`.
 
 ## Admin (step-05)
 
-Halaman admin ada di `/admin/login`. Situs tetap statis: pengecekan sesi, pembacaan data, dan unggah gambar terjadi di browser lewat Supabase Auth, PostgREST, dan Storage. Hak akses diatur di RLS, bukan di kode halaman.
+Halaman admin ada di `/admin/login`. Alamatnya bisa diganti lewat `PUBLIC_ADMIN_PATH` di `.env` (mis. `kelola-toko` → `/kelola-toko/login`); ini hanya menyamarkan alamat, keamanan tetap di RLS. Situs tetap statis: pengecekan sesi, pembacaan data, dan unggah gambar terjadi di browser lewat Supabase Auth, PostgREST, dan Storage. Hak akses diatur di RLS, bukan di kode halaman.
 
 1. Jalankan seluruh isi `supabase/step-05-admin.sql` di Supabase Dashboard → SQL Editor.
 2. Buat akun di Authentication → Users → Add user. Halaman admin sengaja tidak menyediakan pendaftaran publik.

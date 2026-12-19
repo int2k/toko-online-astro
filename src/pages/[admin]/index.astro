@@ -1,5 +1,10 @@
 ---
 import '../../styles/global.css';
+import { ADMIN_PATH } from '../../lib/admin-path';
+
+export function getStaticPaths() {
+	return [{ params: { admin: ADMIN_PATH } }];
+}
 ---
 
 <!doctype html>
@@ -104,6 +109,7 @@ import '../../styles/global.css';
 			import { formatRupiah } from '../../lib/format';
 			import type { Product } from '../../lib/products';
 			import { supabaseBrowser } from '../../lib/supabase-browser';
+			import { ADMIN_PATH } from '../../lib/admin-path';
 
 			const bucket = import.meta.env.PUBLIC_SUPABASE_STORAGE_BUCKET || 'products';
 
@@ -385,7 +391,7 @@ import '../../styles/global.css';
 						tampilPesan(error.message);
 						return;
 					}
-					location.replace('/admin/login');
+					location.replace(`/${ADMIN_PATH}/login`);
 				},
 			);
 
@@ -396,12 +402,12 @@ import '../../styles/global.css';
 					return;
 				}
 				if (!data.session) {
-					location.replace('/admin/login');
+					location.replace(`/${ADMIN_PATH}/login`);
 					return;
 				}
 				emailEl.textContent = data.session.user.email ?? '';
 				supabaseBrowser.auth.onAuthStateChange((event) => {
-					if (event === 'SIGNED_OUT') location.replace('/admin/login');
+					if (event === 'SIGNED_OUT') location.replace(`/${ADMIN_PATH}/login`);
 				});
 
 				// Hanya untuk tampilan: keamanan sebenarnya tetap di RLS, karena HTML halaman ini publik.
