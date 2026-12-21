@@ -15,6 +15,10 @@
     // Sekali sehari jam 03:00 UTC = 10:00 WIB. Ubah bila perlu.
     "crons": ["0 3 * * *"]
   },
+  // Simpan log Worker (termasuk cron) supaya terlihat di dasbor, tab Logs.
+  "observability": {
+    "enabled": true
+  },
   // Nilai untuk Worker. Ini publishable key (aman terlihat di config/log),
   // BUKAN service_role/secret key. Untuk rahasia, pakai: npx wrangler secret put NAMA
   "vars": {
