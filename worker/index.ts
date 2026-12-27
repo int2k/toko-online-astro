@@ -17,7 +17,7 @@ export default {
 		env: Env,
 		ctx: { waitUntil(promise: Promise<unknown>): void },
 	): Promise<void> {
-		// Ping sekali sehari supaya proyek Supabase free tidak di-pause.
+		// Ping tiap jam: satu ping per hari masih memicu peringatan pause.
 		ctx.waitUntil(pingSupabase(env));
 	},
 };

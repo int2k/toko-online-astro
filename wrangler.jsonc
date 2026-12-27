@@ -12,8 +12,9 @@
     // Worker hanya dipanggil bila perlu (mis. tidak ada aset) dan untuk cron.
   },
   "triggers": {
-    // Sekali sehari jam 03:00 UTC = 10:00 WIB. Ubah bila perlu.
-    "crons": ["0 3 * * *"]
+    // Tiap jam. Sekali sehari terlalu jarang: Supabase menganjurkan
+    // beberapa request ke database per hari.
+    "crons": ["0 * * * *"]
   },
   // Simpan log Worker (termasuk cron) supaya terlihat di dasbor, tab Logs.
   "observability": {

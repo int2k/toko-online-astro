@@ -87,7 +87,7 @@ Halaman admin memakai `noindex` dan tidak ditautkan dari header toko.
 
 Proyek Supabase pada paket gratis dapat di-pause otomatis bila tidak ada aktivitas selama beberapa hari. Karena situs ini statis, kunjungan pengunjung tidak menyentuh Supabase — yang memanggil Supabase hanya proses build. Akibatnya database bisa ter-pause meski toko masih dikunjungi.
 
-Solusinya: Cloudflare Cron Trigger memanggil endpoint REST Supabase sekali sehari lewat Worker yang sama (`worker/index.ts`). Worker ini juga meneruskan request ke aset statis (`env.ASSETS.fetch`) sehingga perilaku situs tidak berubah.
+Solusinya: Cloudflare Cron Trigger membaca tabel `products` lewat endpoint REST Supabase tiap jam, lewat Worker yang sama (`worker/index.ts`). Worker ini juga meneruskan request ke aset statis (`env.ASSETS.fetch`) sehingga perilaku situs tidak berubah.
 
 1. Isi nilai Supabase untuk Worker di `wrangler.jsonc` bagian `vars`:
    - `SUPABASE_URL`: URL project (mis. `https://xxxx.supabase.co`)
@@ -105,7 +105,7 @@ Solusinya: Cloudflare Cron Trigger memanggil endpoint REST Supabase sekali sehar
    Di terminal lain, picu cron dan cek situs:
 
    ```bash
-   curl "http://localhost:8787/__scheduled?cron=0+3+*+*+*"
+   curl "http://localhost:8787/__scheduled?cron=0+*+*+*+*"
    curl -I http://localhost:8787/
    ```
 
@@ -113,7 +113,9 @@ Solusinya: Cloudflare Cron Trigger memanggil endpoint REST Supabase sekali sehar
 
 4. Cek di dasbor Cloudflare: Workers & Pages → pilih Worker → **Settings** → **Triggers** (lihat jadwal Cron) dan tab **Logs** / observability untuk hasil eksekusi cron.
 
-Catatan: batas waktu pause pada free tier dapat berubah. Selalu cek ketentuan terbaru di halaman resmi Supabase (pricing/docs).
+Catatan: jadwal awalnya sekali sehari, dan proyek aslinya tetap mendapat email peringatan pause. [Dokumen Supabase](https://supabase.com/docs/guides/platform/free-project-pausing) menganjurkan beberapa request ke database per hari, tanpa menjamin jumlah tertentu cukup.
+
+Batas waktu pause pada free tier dapat berubah. Selalu cek ketentuan terbaru di halaman resmi Supabase (pricing/docs).
 
 ## Versi alat (step-00-start, 21 November 2026)
 
