@@ -1,6 +1,6 @@
 // Alamat halaman admin, bisa diganti lewat PUBLIC_ADMIN_PATH di .env (default: admin).
 // Ini hanya menyamarkan alamat; keamanan data tetap di RLS.
-const RESERVED = ['produk', 'keranjang'];
+const RESERVED = ['produk', 'keranjang', 'pembayaran', 'api'];
 
 export const ADMIN_PATH = (import.meta.env.PUBLIC_ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '');
 

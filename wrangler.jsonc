@@ -7,9 +7,9 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "404-page"
-    // run_worker_first sengaja default (false): aset statis dilayani langsung,
-    // Worker hanya dipanggil bila perlu (mis. tidak ada aset) dan untuk cron.
+    "not_found_handling": "404-page",
+    // Pastikan endpoint Midtrans selalu masuk Worker; path lain dilayani dari aset statis.
+    "run_worker_first": ["/api/midtrans/*"]
   },
   "triggers": {
     // Sekali sehari jam 03:00 UTC = 10:00 WIB. Ubah bila perlu.
@@ -20,7 +20,8 @@
     "enabled": true
   },
   // Nilai untuk Worker. Ini publishable key (aman terlihat di config/log),
-  // BUKAN service_role/secret key. Untuk rahasia, pakai: npx wrangler secret put NAMA
+  // BUKAN service_role/secret key. MIDTRANS_SERVER_KEY tidak boleh di sini;
+  // simpan rahasia lewat: npx wrangler secret put MIDTRANS_SERVER_KEY
   "vars": {
     "SUPABASE_URL": "https://ganti-dengan-project-ref.supabase.co",
     "SUPABASE_KEY": "ganti-dengan-publishable-key"

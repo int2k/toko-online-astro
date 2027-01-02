@@ -1,0 +1,265 @@
+---
+import SiteHeader from '../components/SiteHeader.astro';
+import '../styles/global.css';
+---
+
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="robots" content="noindex" />
+		<title>Status Pembayaran | Toko Online Gratis</title>
+	</head>
+	<body>
+		<SiteHeader />
+
+		<main class="container">
+			<nav class="breadcrumb" aria-label="Navigasi">
+				<a href="/">Katalog</a>
+				<span aria-hidden="true">/</span>
+				<a href="/keranjang">Keranjang</a>
+				<span aria-hidden="true">/</span>
+				<span aria-current="page">Pembayaran</span>
+			</nav>
+
+			<h1>Status Pembayaran</h1>
+			<p class="penjelasan">
+				Halaman ini hanya simulasi Midtrans Sandbox: tidak ada uang sungguhan yang ditarik dan
+				pesanan tidak diproses. Status diambil langsung dari server, bukan dari URL.
+			</p>
+
+			<section class="status-card" aria-live="polite">
+				<p class="order-id" data-order-id hidden></p>
+				<h2 data-status-judul>Memeriksa status pembayaran…</h2>
+				<p data-status-keterangan>Mohon tunggu sebentar.</p>
+				<div class="status-aksi" data-status-aksi></div>
+			</section>
+		</main>
+
+		<footer class="site-footer">
+			<div class="container">
+				<p>Toko Online Gratis · Dibangun dengan Astro dan Supabase</p>
+			</div>
+		</footer>
+
+		<script>
+			import { kosongkanKeranjang } from '../lib/keranjang';
+
+			const judul = document.querySelector<HTMLElement>('[data-status-judul]')!;
+			const keterangan = document.querySelector<HTMLElement>('[data-status-keterangan]')!;
+			const aksi = document.querySelector<HTMLElement>('[data-status-aksi]')!;
+			const labelOrderId = document.querySelector<HTMLElement>('[data-order-id]')!;
+
+			// Hanya order_id yang dibaca dari URL; transaction_status di URL tidak dipercaya.
+			const orderId = new URLSearchParams(window.location.search).get('order_id');
+			if (orderId) {
+				labelOrderId.textContent = `Nomor pesanan: ${orderId}`;
+				labelOrderId.hidden = false;
+			}
+
+			function tampilkan(judulTeks: string, keteranganTeks: string, elemenAksi?: HTMLElement): void {
+				judul.textContent = judulTeks;
+				keterangan.textContent = keteranganTeks;
+				aksi.replaceChildren();
+				if (elemenAksi) aksi.append(elemenAksi);
+			}
+
+			function tombolCekLagi(): HTMLButtonElement {
+				const tombol = document.createElement('button');
+				tombol.type = 'button';
+				tombol.className = 'tombol-utama';
+				tombol.textContent = 'Cek lagi';
+				tombol.addEventListener('click', periksaStatus);
+				return tombol;
+			}
+
+			function tautanKeranjang(): HTMLAnchorElement {
+				const tautan = document.createElement('a');
+				tautan.className = 'tautan-aksi';
+				tautan.href = '/keranjang';
+				tautan.textContent = 'Kembali ke keranjang';
+				return tautan;
+			}
+
+			async function periksaStatus(): Promise<void> {
+				if (!orderId) {
+					tampilkan(
+						'Nomor pesanan tidak ditemukan',
+						'Buka keranjang untuk memulai lagi.',
+						tautanKeranjang(),
+					);
+					return;
+				}
+
+				const tombolMenunggu = tombolCekLagi();
+				tombolMenunggu.disabled = true;
+				tampilkan('Memeriksa status pembayaran…', 'Mohon tunggu sebentar.', tombolMenunggu);
+
+				try {
+					const res = await fetch(
+						`/api/midtrans/status?order_id=${encodeURIComponent(orderId)}`,
+						{ cache: 'no-store' },
+					);
+
+					if (res.status === 404) {
+						tampilkan(
+							'Pesanan tidak ditemukan',
+							'Nomor pesanan tidak dikenali di Midtrans Sandbox.',
+							tautanKeranjang(),
+						);
+						return;
+					}
+					if (!res.ok) {
+						tampilkan(
+							'Status belum bisa diperiksa',
+							'Layanan pembayaran sedang bermasalah. Coba lagi nanti.',
+							tombolCekLagi(),
+						);
+						return;
+					}
+
+					const data = (await res.json()) as { status?: unknown; fraud?: unknown };
+					const status = typeof data.status === 'string' ? data.status : '';
+					const fraud = typeof data.fraud === 'string' ? data.fraud : null;
+
+					if (status === 'settlement' || (status === 'capture' && fraud === 'accept')) {
+						kosongkanKeranjang();
+						tampilkan(
+							'Pembayaran berhasil (simulasi)',
+							'Ini hanya simulasi Midtrans Sandbox: tidak ada uang sungguhan yang ditarik dan pesanan tidak diproses.',
+							tautanKeranjang(),
+						);
+						return;
+					}
+
+					if (status === 'pending') {
+						tampilkan(
+							'Menunggu pembayaran',
+							'Pembayaran belum selesai. Kamu bisa mengecek lagi nanti.',
+							tombolCekLagi(),
+						);
+						return;
+					}
+
+					if (
+						status === 'deny' ||
+						status === 'cancel' ||
+						status === 'expire' ||
+						status === 'failure'
+					) {
+						tampilkan(
+							'Pembayaran gagal',
+							'Keranjang kamu tetap ada. Silakan coba lagi dari halaman keranjang.',
+							tautanKeranjang(),
+						);
+						return;
+					}
+
+					tampilkan(
+						'Status belum diketahui',
+						'Coba periksa lagi beberapa saat.',
+						tombolCekLagi(),
+					);
+				} catch {
+					tampilkan(
+						'Koneksi bermasalah',
+						'Status pembayaran belum bisa diperiksa. Coba lagi nanti.',
+						tombolCekLagi(),
+					);
+				}
+			}
+
+			periksaStatus();
+		</script>
+
+		<style is:global>
+			h1 {
+				margin: 1rem 0 0.5rem;
+				font-size: clamp(2rem, 5vw, 2.75rem);
+				line-height: 1.15;
+				letter-spacing: -0.02em;
+			}
+
+			.penjelasan {
+				max-width: 40rem;
+				margin: 0 0 2rem;
+				color: #6b6862;
+				font-size: 0.9375rem;
+			}
+
+			.status-card {
+				max-width: 40rem;
+				padding: 1.5rem;
+				margin-bottom: 4rem;
+				background: #fff;
+				border: 1px solid #e7e4dd;
+				border-radius: 1rem;
+			}
+
+			.order-id {
+				margin: 0 0 0.75rem;
+				color: #6b6862;
+				font-family: ui-monospace, monospace;
+				font-size: 0.8rem;
+				overflow-wrap: anywhere;
+			}
+
+			.order-id[hidden] {
+				display: none;
+			}
+
+			.status-card h2 {
+				margin: 0 0 0.5rem;
+				font-size: 1.35rem;
+			}
+
+			.status-card p[data-status-keterangan] {
+				margin: 0;
+				color: #6b6862;
+			}
+
+			.status-aksi {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.75rem;
+				margin-top: 1.5rem;
+			}
+
+			.status-aksi .tombol-utama {
+				padding: 0.8rem 1.25rem;
+				border: 1px solid #166534;
+				border-radius: 0.5rem;
+				background: #166534;
+				color: #fff;
+				font: inherit;
+				font-weight: 700;
+				cursor: pointer;
+			}
+
+			.status-aksi .tombol-utama:hover:not(:disabled) {
+				background: #14532d;
+			}
+
+			.status-aksi .tombol-utama:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+			}
+
+			.status-aksi .tombol-utama:focus-visible,
+			.tautan-aksi:focus-visible {
+				outline: 3px solid #166534;
+				outline-offset: 2px;
+			}
+
+			.tautan-aksi {
+				align-self: center;
+				color: #166534;
+				font-weight: 600;
+			}
+		</style>
+	</body>
+</html>

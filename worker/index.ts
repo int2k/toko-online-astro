@@ -1,14 +1,11 @@
-// Worker untuk Cloudflare: sajikan aset statis + cron ping Supabase (anti-pause).
-
-interface Env {
-	ASSETS: { fetch(request: Request): Promise<Response> };
-	SUPABASE_URL: string; // URL project Supabase, mis. https://xxxx.supabase.co
-	SUPABASE_KEY: string; // publishable key (aman di-expose), bukan secret key
-}
+// Worker untuk Cloudflare: sajikan aset statis + endpoint Midtrans + cron ping Supabase (anti-pause).
+import { tanganiMidtrans, type Env } from './midtrans';
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
-		// Teruskan semua request ke aset statis (dist/) seperti sebelumnya.
+		// Endpoint pembayaran ditangani Worker; path lain tetap ke aset statis (dist/).
+		const respons = await tanganiMidtrans(request, env);
+		if (respons) return respons;
 		return env.ASSETS.fetch(request);
 	},
 

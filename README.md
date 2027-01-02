@@ -15,7 +15,7 @@ Setiap langkah tutorial punya branch sendiri. Kamu bisa langsung melompat ke lan
 | `step-04-checkout-wa` | Checkout lewat WhatsApp | ✅ |
 | `step-05-admin` | Halaman admin untuk kelola produk | ✅ |
 | `step-06-anti-pause` | Menjaga proyek Supabase gratis agar tidak di-pause | ✅ |
-| `step-07-midtrans` | Pembayaran dengan Midtrans | rencana |
+| `step-07-midtrans` | Pembayaran dengan Midtrans | ✅ |
 
 `main` selalu berisi hasil akhir langkah terbaru.
 
@@ -115,6 +115,26 @@ Solusinya: Cloudflare Cron Trigger memanggil endpoint REST Supabase sekali sehar
 
 Catatan: batas waktu pause pada free tier dapat berubah. Selalu cek ketentuan terbaru di halaman resmi Supabase (pricing/docs).
 
+## Pembayaran Midtrans (step-07-midtrans)
+
+Checkout WhatsApp tetap menjadi alur utama; langkah ini menambah tombol **Bayar online (sandbox)** yang memakai Midtrans Snap **SANDBOX saja** (endpoint `app.sandbox.midtrans.com` dan `api.sandbox.midtrans.com`). Harga tidak pernah dipercaya dari browser: Worker mengambil `slug`, `name`, dan `price` dari Supabase REST sebelum membuat transaksi.
+
+1. Daftar akun gratis di [dashboard.midtrans.com/register](https://dashboard.midtrans.com/register). Environment Sandbox otomatis tersedia dan terpisah dari produksi; transaksi di sini hanya simulasi.
+2. Ambil **Server Key** di Dashboard Sandbox → **Settings → Access Keys** (pastikan environment **Sandbox**). Menurut dokumentasi Midtrans, kunci hanya ditampilkan sekali saat dibuat, jadi langsung simpan. Kunci ini rahasia: **jangan** menaruhnya di variabel `PUBLIC_*`, di `.env`, atau di `wrangler.jsonc` bagian `vars`.
+3. Jalankan lokal:
+   - Salin `.dev.vars.example` ke `.dev.vars`, lalu isi `SUPABASE_URL`, `SUPABASE_KEY`, dan `MIDTRANS_SERVER_KEY` (Server Key Sandbox).
+   - Jalankan `npm run build && npx wrangler dev`. **Astro dev (`npm run dev`) tidak menjalankan Worker**, jadi endpoint `/api/midtrans/*` tidak aktif di sana.
+   - Buka `http://localhost:8787/keranjang`, isi nomor HP, lalu klik "Bayar online (sandbox)".
+4. Deploy:
+   - Isi `SUPABASE_URL` dan `SUPABASE_KEY` (publishable key) di `wrangler.jsonc` bagian `vars`.
+   - Simpan Server Key sebagai rahasia: `npx wrangler secret put MIDTRANS_SERVER_KEY` (tempel Server Key Sandbox saat diminta).
+   - Jalankan `npm run deploy`.
+5. Uji pembayaran memakai kartu uji: nomor **4811 1111 1111 1114**, CVV **123**, OTP **112233**. **Jangan membayar transaksi sandbox dengan rekening asli.** Pesanan dan statusnya terlihat di dasbor Midtrans (Sandbox → Transaksi). Halaman kembali `/pembayaran` menanyakan status ke Worker hanya memakai `order_id` dari URL, bukan `transaction_status` dari URL.
+
+Batasan: belum ada tabel pesanan di Supabase dan belum ada webhook Midtrans, jadi transaksi hanya tercatat di dasbor Midtrans dan keranjang dikosongkan setelah status `settlement` (atau `capture` dengan `fraud_status` `accept`). Untuk produksi tetap dibutuhkan pendaftaran merchant, key dan URL produksi, serta webhook untuk pencatatan pesanan yang andal.
+
+Uji Worker tanpa Supabase/Midtrans asli: `npm test`.
+
 ## Versi alat (step-00-start, 21 November 2026)
 
 - Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
@@ -131,6 +151,14 @@ Catatan: batas waktu pause pada free tier dapat berubah. Selalu cek ketentuan te
 - @supabase/supabase-js 2.119.2
 
 ## Versi alat (step-06-anti-pause, 18 Desember 2026)
+
+- Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
+- npm 11.19.0
+- Astro 7.4.13
+- Wrangler 4.166.0
+- @supabase/supabase-js 2.119.2
+
+## Versi alat (step-07-midtrans, 2 Januari 2027)
 
 - Node.js 26.7.0 (minimal 22.23.4, sesuai syarat Astro)
 - npm 11.19.0

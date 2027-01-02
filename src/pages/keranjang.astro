@@ -43,7 +43,9 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 
 			<form class="checkout-form" data-checkout-form data-nomor-wa={nomorWhatsApp}>
 				<h2>Data pemesanan</h2>
-				<p class="form-pengantar">Isi data berikut, lalu kirim pesanan lewat WhatsApp.</p>
+				<p class="form-pengantar">
+					Isi data berikut, lalu kirim pesanan lewat WhatsApp atau coba bayar online (simulasi).
+				</p>
 
 				<div class="field">
 					<label for="nama-pembeli">Nama <span aria-hidden="true">*</span></label>
@@ -54,6 +56,20 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 						autocomplete="name"
 						placeholder="Nama kamu"
 						required
+					/>
+				</div>
+
+				<div class="field">
+					<label for="telepon-pembeli">
+						Nomor HP <span class="opsional">(wajib untuk pembayaran online)</span>
+					</label>
+					<input
+						id="telepon-pembeli"
+						name="telepon"
+						type="tel"
+						autocomplete="tel"
+						maxlength="20"
+						placeholder="0812xxxxxxxx"
 					/>
 				</div>
 
@@ -83,14 +99,24 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 					<button type="submit" class="tombol-utama" data-tombol-pesan disabled>
 						Pesan via WhatsApp
 					</button>
+					<button type="button" class="tombol-sekunder tombol-online" data-tombol-online disabled>
+						Bayar online (sandbox)
+					</button>
 					<button type="button" class="tombol-sekunder" data-tombol-kosongkan disabled>
 						Kosongkan keranjang
 					</button>
 				</div>
 
+				<p class="form-alert" role="alert" data-alert-online hidden></p>
+
 				<p class="form-catatan">
 					Pesanan baru terkirim setelah kamu mengirim pesan di WhatsApp. Keranjang sengaja tidak
 					dikosongkan otomatis — kalau kamu batal, barang tetap aman di sini.
+				</p>
+				<p class="form-catatan">
+					<strong>Bayar online (sandbox):</strong> ini simulasi Midtrans Sandbox — tidak ada uang
+					sungguhan yang ditarik dan pesanan tidak diproses. Nomor HP hanya wajib diisi untuk
+					pembayaran online, bukan untuk WhatsApp.
 				</p>
 			</form>
 		</main>
@@ -117,8 +143,17 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 			const wadah = document.querySelector<HTMLElement>('[data-cart-content]')!;
 			const form = document.querySelector<HTMLFormElement>('[data-checkout-form]')!;
 			const tombolPesan = form.querySelector<HTMLButtonElement>('[data-tombol-pesan]')!;
+			const tombolOnline = form.querySelector<HTMLButtonElement>('[data-tombol-online]')!;
 			const tombolKosongkan = form.querySelector<HTMLButtonElement>('[data-tombol-kosongkan]')!;
+			const inputTelepon = form.querySelector<HTMLInputElement>('input[name="telepon"]')!;
+			const alertaOnline = form.querySelector<HTMLElement>('[data-alert-online]')!;
 			const nomorWhatsApp = form.dataset.nomorWa ?? '';
+			let sedangMengirim = false;
+
+			function tampilkanError(pesan: string): void {
+				alertaOnline.textContent = pesan;
+				alertaOnline.hidden = !pesan;
+			}
 
 			function buat<T extends keyof HTMLElementTagNameMap>(
 				tag: T,
@@ -187,6 +222,7 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 
 				const adaIsi = items.length > 0;
 				tombolPesan.disabled = !adaIsi;
+				tombolOnline.disabled = !adaIsi || sedangMengirim;
 				tombolKosongkan.disabled = !adaIsi;
 
 				if (!adaIsi) {
@@ -228,6 +264,65 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 					'_blank',
 					'noopener,noreferrer',
 				);
+			});
+
+			tombolOnline.addEventListener('click', async () => {
+				tampilkanError('');
+
+				const items = bacaKeranjang();
+				if (items.length === 0) return;
+
+				// Validasi bawaan form untuk nama/alamat; nomor HP hanya wajib di pembayaran online.
+				if (!form.reportValidity()) {
+					tampilkanError('Lengkapi data wajib (nama dan alamat) terlebih dahulu.');
+					return;
+				}
+				const dataForm = new FormData(form);
+				const telepon = String(dataForm.get('telepon') ?? '').trim();
+				if (!telepon) {
+					tampilkanError('Isi nomor HP dulu untuk pembayaran online.');
+					inputTelepon.focus();
+					return;
+				}
+
+				sedangMengirim = true;
+				render();
+				tombolOnline.textContent = 'Menyiapkan pembayaran…';
+
+				try {
+					// Kirim hanya slug dan qty; harga tetap dihitung Worker dari Supabase.
+					const res = await fetch('/api/midtrans/transaksi', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							items: items.map((item) => ({ slug: item.slug, qty: item.qty })),
+							nama: String(dataForm.get('nama') ?? '').trim(),
+							telepon,
+							alamat: String(dataForm.get('alamat') ?? '').trim(),
+							catatan: String(dataForm.get('catatan') ?? '').trim(),
+						}),
+					});
+					const hasil = (await res.json().catch(() => null)) as
+						| { redirect_url?: unknown; error?: unknown }
+						| null;
+
+					if (!res.ok || !hasil || typeof hasil.redirect_url !== 'string') {
+						tampilkanError(
+							typeof hasil?.error === 'string'
+								? hasil.error
+								: 'Pembayaran online belum bisa disiapkan. Coba lagi nanti.',
+						);
+						return;
+					}
+
+					window.location.assign(hasil.redirect_url);
+				} catch {
+					tampilkanError('Koneksi ke server gagal. Coba lagi nanti.');
+				} finally {
+					sedangMengirim = false;
+					tombolOnline.textContent = 'Bayar online (sandbox)';
+					render();
+				}
 			});
 
 			tombolKosongkan.addEventListener('click', () => {
@@ -474,6 +569,16 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 				color: #991b1b;
 			}
 
+			.tombol-online {
+				border-color: #166534;
+				color: #166534;
+			}
+
+			.tombol-online:hover:not(:disabled) {
+				border-color: #14532d;
+				color: #14532d;
+			}
+
 			.tombol-utama:focus-visible,
 			.tombol-sekunder:focus-visible {
 				outline: 3px solid #166534;
@@ -484,6 +589,20 @@ if (!/^628\d+$/.test(nomorWhatsApp)) {
 			.tombol-sekunder:disabled {
 				opacity: 0.5;
 				cursor: not-allowed;
+			}
+
+			.form-alert {
+				margin: 1rem 0 0;
+				padding: 0.75rem 1rem;
+				border: 1px solid #f2dcb3;
+				border-radius: 0.5rem;
+				background: #fff7e6;
+				color: #7a5310;
+				font-size: 0.9rem;
+			}
+
+			.form-alert[hidden] {
+				display: none;
 			}
 
 			.form-catatan {
